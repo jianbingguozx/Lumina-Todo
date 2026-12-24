@@ -132,7 +132,11 @@ void SidebarNavItem::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+void SidebarNavItem::enterEvent(QEnterEvent*) {
+#else
 void SidebarNavItem::enterEvent(QEvent*) {
+#endif
     m_hovered = true;
     update();
 }

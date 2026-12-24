@@ -15,8 +15,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Package (${{ matrix.distro }} / ${{ matrix.arch }})
+  build-linux:
+    name: Linux (${{ matrix.distro }} / ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -83,15 +83,148 @@ jobs:
           ls -lh
           dpkg-deb --info lumina-todo_*.deb
 
-      - name: Upload build artifacts
+      - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: lumina-todo-${{ matrix.distro }}-${{ matrix.arch }}
           path: dist/*
 
+  build-macos:
+    name: macOS (Universal DMG)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "mac"
+          target: "desktop"
+          arch: "macos"
+          cache: true
+
+      - name: Generate macOS .icns icon
+        run: |
+          mkdir -p lumina.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}.png >/dev/null
+            sz2=$((sz * 2))
+            sips -z $sz2 $sz2 resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}@2x.png >/dev/null
+          done
+          iconutil -c icns lumina.iconset -o resources/lumina-todo.icns
+          rm -rf lumina.iconset
+
+      - name: Configure & Build Universal Binary
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
+          cmake --build build -j$(sysctl -n hw.ncpu)
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Bundle Qt frameworks & create DMG
+        run: |
+          APP="build/Lumina Todo.app"
+          lipo -info "${APP}/Contents/MacOS/Lumina Todo"
+          macdeployqt "${APP}" -always-overwrite
+          codesign --force --deep --sign - "${APP}"
+
+          mkdir -p dmg_stage dist
+          cp -R "${APP}" dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          cp LICENSE dmg_stage/LICENSE.txt
+
+          DMG_NAME="Lumina-Todo_${{ steps.ver.outputs.version }}_macOS_universal.dmg"
+          hdiutil create -volname "Lumina Todo" -srcfolder dmg_stage -ov -format UDZO "dist/${DMG_NAME}"
+          ls -lh dist/
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumina-todo-macos-universal
+          path: dist/*
+
+  build-windows:
+    name: Windows (x64 Portable ZIP)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $version = $tag -replace '^v', ''
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          cache: true
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Deploy Qt runtime & package ZIP
+        shell: pwsh
+        run: |
+          $stage = "stage/Lumina-Todo"
+          New-Item -ItemType Directory -Force -Path $stage, "dist" | Out-Null
+          Copy-Item "build/Release/lumina-todo.exe" "$stage/"
+          Copy-Item "LICENSE", "README.md" "$stage/"
+
+          windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$stage/lumina-todo.exe"
+
+          # Ensure SQLite driver DLL is bundled
+          $sqliteDst = "$stage/sqldrivers/qsqlite.dll"
+          if (-not (Test-Path $sqliteDst)) {
+            New-Item -ItemType Directory -Force -Path "$stage/sqldrivers" | Out-Null
+            Copy-Item "$env:QT_ROOT_DIR/plugins/sqldrivers/qsqlite.dll" $sqliteDst
+          }
+
+          $zipPath = "dist/Lumina-Todo_${{ steps.ver.outputs.version }}_windows_x64.zip"
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          Get-ChildItem dist/
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumina-todo-windows-x64
+          path: dist/*
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build-linux, build-macos, build-windows]
     runs-on: ubuntu-24.04
 
     steps:
@@ -112,7 +245,7 @@ jobs:
       - name: Generate SHA256 checksums
         working-directory: release-assets
         run: |
-          sha256sum lumina-todo_* > SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create Release notes
@@ -121,31 +254,42 @@ jobs:
           cat <<EOF > release_notes.md
           ## 拾光待办 · Lumina Todo ${{ steps.ver.outputs.tag }}
 
-          一款美观、轻量、本地优先的 Linux 桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt5 + SQLite）。
+          一款美观、轻量、本地优先的跨平台桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt + SQLite），支持 **Ubuntu (x86_64 / ARM64)**、**macOS (Apple Silicon & Intel)** 与 **Windows (x64)**。
 
-          ### 下载与安装（Ubuntu x86_64 & ARM64）
+          ---
 
-          请根据你的系统版本与 CPU 架构（可用 \`lsb_release -rs && dpkg --print-architecture\` 查看）下载对应的 \`.deb\` 安装包：
+          ### 1. Ubuntu / Debian（`.deb` 安装包）
 
-          | 系统 | 架构 | 推荐安装包 |
+          根据系统版本和 CPU 架构（可运行 \`lsb_release -rs && dpkg --print-architecture\` 查看）选择对应安装包：
+
+          | 系统 | 架构 | 安装包 |
           | :--- | :--- | :--- |
           | Ubuntu 22.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu22.04_amd64.deb\` |
           | Ubuntu 22.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu22.04_arm64.deb\` |
           | Ubuntu 24.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu24.04_amd64.deb\` |
           | Ubuntu 24.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu24.04_arm64.deb\` |
 
-          **一键安装命令**（自动补齐 Qt5 / SQLite 依赖并注册桌面应用菜单入口）：
           \`\`\`bash
           sudo apt update
           sudo apt install ./lumina-todo_${VER}_ubuntu22.04_amd64.deb
           \`\`\`
-          *(ARM64 或 Ubuntu 24.04 用户请替换为对应文件名；安装完成后直接在系统应用菜单搜索「拾光待办」或在终端输入 \`lumina-todo\` 启动。)*
 
-          ### 卸载方法
-          \`\`\`bash
-          sudo apt remove lumina-todo
-          \`\`\`
-          *(卸载程序不会删除位于 \`~/.local/share/Lumina/LuminaTodo/lumina_todo.db\` 的个人待办数据。)*
+          ---
+
+          ### 2. macOS（Apple Silicon & Intel 通用版）
+
+          - 下载 **\`Lumina-Todo_${VER}_macOS_universal.dmg\`**，双击挂载后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
+          - **首次打开提示「无法验证开发者」时**：由于个人开源项目未购买 Apple 付费签名证书，在终端执行一次以下命令解除隔离属性即可正常运行：
+            \`\`\`bash
+            xattr -cr "/Applications/Lumina Todo.app"
+            \`\`\`
+
+          ---
+
+          ### 3. Windows 10 / 11（64 位绿色便携版）
+
+          - 下载 **\`Lumina-Todo_${VER}_windows_x64.zip\`**，解压后双击文件夹内的 **\`lumina-todo.exe\`** 即可直接运行，无需安装。
+          - 若首次运行弹出 Windows SmartScreen 提示，点击「更多信息」→「仍要运行」即可。
           EOF
 
       - name: Publish GitHub Release

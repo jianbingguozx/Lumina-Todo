@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  build-and-test:
-    name: Build & Test (${{ matrix.distro }} / ${{ matrix.arch }})
+  linux:
+    name: Linux (${{ matrix.distro }} / ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -60,3 +60,68 @@ jobs:
           cpack -G DEB
           dpkg-deb --info lumina-todo_*.deb
           dpkg-deb --contents lumina-todo_*.deb
+
+  macos:
+    name: macOS (Universal arm64 + x86_64)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "mac"
+          target: "desktop"
+          arch: "macos"
+          cache: true
+
+      - name: Generate macOS .icns icon
+        run: |
+          mkdir -p lumina.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}.png >/dev/null
+            sz2=$((sz * 2))
+            sips -z $sz2 $sz2 resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}@2x.png >/dev/null
+          done
+          iconutil -c icns lumina.iconset -o resources/lumina-todo.icns
+          rm -rf lumina.iconset
+
+      - name: Configure & Build Universal Binary
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          cmake --build build -j$(sysctl -n hw.ncpu)
+
+      - name: Run unit tests & verify architectures
+        run: |
+          ctest --test-dir build --output-on-failure
+          lipo -info "build/Lumina Todo.app/Contents/MacOS/Lumina Todo"
+
+  windows:
+    name: Windows (x64 MSVC)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          cache: true
+
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        run: ctest --test-dir build -C Release --output-on-failure

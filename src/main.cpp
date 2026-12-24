@@ -11,8 +11,10 @@
 #include <QTimer>
 
 int main(int argc, char* argv[]) {
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+#endif
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("LuminaTodo"));
@@ -20,7 +22,13 @@ int main(int argc, char* argv[]) {
     app.setOrganizationName(QStringLiteral("Lumina"));
     app.setWindowIcon(lumina::VectorIcons::appIcon());
 
+#if defined(Q_OS_MACOS)
+    QFont defaultFont(QStringLiteral("PingFang SC"));
+#elif defined(Q_OS_WIN)
+    QFont defaultFont(QStringLiteral("Microsoft YaHei UI"));
+#else
     QFont defaultFont(QStringLiteral("Noto Sans CJK SC"));
+#endif
     defaultFont.setPixelSize(13);
     defaultFont.setStyleStrategy(QFont::PreferAntialias);
     app.setFont(defaultFont);

@@ -4,12 +4,13 @@
 
 # 拾光待办 · Lumina Todo
 
-**一款美观、轻量、本地优先的 Linux 桌面待办事项、月历与专注番茄钟软件**
+**一款美观、轻量、本地优先的跨平台桌面待办事项、月历与专注番茄钟软件（支持 Ubuntu / macOS / Windows）**
 
-A sleek, lightweight, local-first native Linux desktop to-do list, calendar, and Pomodoro focus planner built with **C++17**, **Qt5**, and **SQLite**.
+A sleek, lightweight, local-first native desktop to-do list, calendar, and Pomodoro focus planner for **Linux**, **macOS**, and **Windows**, built with **C++17**, **Qt5 / Qt6**, and **SQLite**.
 
 [![Language](https://img.shields.io/badge/C%2B%2B-17-3B82F6?style=flat-square)](https://isocpp.org/)
-[![Framework](https://img.shields.io/badge/Qt-5-41CD52?style=flat-square)](https://www.qt.io/)
+[![Framework](https://img.shields.io/badge/Qt-5%20%7C%206-41CD52?style=flat-square)](https://www.qt.io/)
+[![Platform](https://img.shields.io/badge/Platform-Ubuntu%20%7C%20macOS%20%7C%20Windows-0EA5E9?style=flat-square)](https://github.com/jianbingguozx/Lumina-Todo/releases)
 [![Database](https://img.shields.io/badge/SQLite-WAL-003B57?style=flat-square)](https://www.sqlite.org/)
 [![License](https://img.shields.io/badge/License-MITNC--1.0-6366F1?style=flat-square)](LICENSE)
 
@@ -64,11 +65,13 @@ A sleek, lightweight, local-first native Linux desktop to-do list, calendar, and
 
 ## 本地数据存储 / Local Data Storage
 
-日常编辑的待办、清单与偏好设置默认保存在系统用户数据目录：
+日常编辑的待办、清单与偏好设置默认保存在各系统的用户数据目录：
 
-```text
-~/.local/share/Lumina/LuminaTodo/lumina_todo.db
-```
+| 平台 | 默认 SQLite 数据库路径 |
+| :--- | :--- |
+| **Linux (Ubuntu)** | `~/.local/share/Lumina/LuminaTodo/lumina_todo.db` |
+| **macOS** | `~/Library/Application Support/Lumina/LuminaTodo/lumina_todo.db` |
+| **Windows** | `%LOCALAPPDATA%\Lumina\LuminaTodo\lumina_todo.db` |
 
 - 也可以通过命令行参数 `--db /path/to/custom.db` 指定自定义数据库路径。
 - 随时可通过侧栏左下角的导出按钮一键导出 **JSON 完整备份** 或 **Markdown 清单**。
@@ -77,53 +80,54 @@ A sleek, lightweight, local-first native Linux desktop to-do list, calendar, and
 
 ## 安装方式 / Installation
 
-### 方式一：下载 `.deb` 安装包（推荐 · Ubuntu x86_64 & ARM64）
+前往 [Releases](https://github.com/jianbingguozx/Lumina-Todo/releases) 页面下载对应系统的安装包：
 
-前往 [Releases](https://github.com/jianbingguozx/Lumina-Todo/releases) 页面，根据你的 Ubuntu 版本和 CPU 架构（可运行 `lsb_release -rs && dpkg --print-architecture` 查看）下载对应的 `.deb` 安装包：
+### 1. Ubuntu / Debian（x86_64 & ARM64）
 
-- **Ubuntu 22.04 LTS**：`lumina-todo_<version>_ubuntu22.04_amd64.deb`（x86_64） / `arm64.deb`（ARM64）
-- **Ubuntu 24.04 LTS**：`lumina-todo_<version>_ubuntu24.04_amd64.deb`（x86_64） / `arm64.deb`（ARM64）
+根据 Ubuntu 版本和 CPU 架构（运行 `lsb_release -rs && dpkg --print-architecture` 查看）下载对应 `.deb` 安装包：
 
-执行一键安装（自动安装 Qt5 / SQLite 依赖并注册桌面应用图标）：
+- **Ubuntu 22.04 LTS**：`lumina-todo_<version>_ubuntu22.04_amd64.deb` / `arm64.deb`
+- **Ubuntu 24.04 LTS**：`lumina-todo_<version>_ubuntu24.04_amd64.deb` / `arm64.deb`
 
 ```bash
 sudo apt update
 sudo apt install ./lumina-todo_*.deb
 ```
 
-安装后即可在系统应用启动器中搜索 **「拾光待办」** 或在终端输入 `lumina-todo` 启动。如需卸载：
+安装后在应用菜单搜索 **「拾光待办」** 或终端运行 `lumina-todo` 启动。卸载可执行 `sudo apt remove lumina-todo`（不会删除个人待办数据）。
 
-```bash
-sudo apt remove lumina-todo
-```
+### 2. macOS（Apple Silicon M 系列 & Intel 通用版）
+
+- 下载 **`Lumina-Todo_<version>_macOS_universal.dmg`**，双击打开后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
+- 首次打开若 macOS 提示「无法验证开发者」（个人开源项目未做 Apple 付费公证），在终端运行一次以下命令即可：
+  ```bash
+  xattr -cr "/Applications/Lumina Todo.app"
+  ```
+
+### 3. Windows 10 / 11（64 位绿色便携版）
+
+- 下载 **`Lumina-Todo_<version>_windows_x64.zip`**，解压后直接双击 **`lumina-todo.exe`** 即可使用，无需安装。
+- 若首次运行弹出 SmartScreen 提醒，点击「更多信息」→「仍要运行」即可。
 
 ---
 
-### 方式二：从源码编译与本地打包（Ubuntu / Debian）
+### 从源码编译（支持 Qt5 / Qt6）
 
-#### 1. 安装编译依赖
+#### Ubuntu / Debian
 
 ```bash
 sudo apt update
 sudo apt install build-essential cmake dpkg-dev qtbase5-dev libqt5sql5-sqlite
-```
 
-#### 2. 编译、测试与运行
-
-```bash
 git clone https://github.com/jianbingguozx/Lumina-Todo.git
 cd Lumina-Todo
 
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build -j$(nproc)
-
-# 运行核心数据库单元测试
 ctest --test-dir build --output-on-failure
 
-# 直接启动拾光待办
+# 启动应用 / 本地打包 .deb
 ./build/lumina-todo
-
-# （可选）在本地打包为 .deb 安装包
 cd build && cpack -G DEB
 ```
 
@@ -147,15 +151,19 @@ cd build && cpack -G DEB
 ```text
 Lumina-Todo/
 ├── .github/workflows/
-│   ├── ci.yml                  # Ubuntu 22.04/24.04 × x86_64/ARM64 自动构建测试
-│   └── release.yml             # 推送 v* Tag 自动打包双架构 .deb 并发布 Release
-├── CMakeLists.txt              # 构建、安装与 CPack .deb 打包配置
+│   ├── ci.yml                  # Ubuntu / macOS / Windows 三端自动构建测试
+│   └── release.yml             # 推送 v* Tag 自动打包三端安装包并发布 Release
+├── CMakeLists.txt              # Qt5/Qt6 跨平台构建、安装与 CPack 打包配置
 ├── LICENSE                     # MIT + NO CLAUDE License (MITNC-1.0)
 ├── README.md
 ├── docs/screenshots/           # 应用界面预览截图
 ├── resources/
+│   ├── Info.plist.in           # macOS .app 应用包配置
 │   ├── lumina-todo.desktop     # Linux 桌面启动器配置
-│   └── lumina-todo.svg         # 应用矢量图标
+│   ├── lumina-todo.ico         # Windows 多分辨率应用图标
+│   ├── lumina-todo.rc          # Windows 资源嵌入配置
+│   ├── lumina-todo-icon.png    # macOS .icns 生成源图 (1024x1024)
+│   └── lumina-todo.svg         # Linux 矢量图标
 └── src/
     ├── main.cpp                # 程序入口、字体与命令行参数
     ├── core/

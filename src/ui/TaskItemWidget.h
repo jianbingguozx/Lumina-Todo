@@ -3,6 +3,7 @@
 #include "Theme.h"
 #include "core/Models.h"
 
+#include <QEnterEvent>
 #include <QWidget>
 
 namespace lumina {
@@ -29,7 +30,11 @@ protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    void enterEvent(QEnterEvent* event) override;
+#else
     void enterEvent(QEvent* event) override;
+#endif
     void leaveEvent(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
 
