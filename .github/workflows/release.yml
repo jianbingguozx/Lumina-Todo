@@ -16,23 +16,15 @@ permissions:
 
 jobs:
   build-linux:
-    name: Linux (${{ matrix.distro }} / ${{ matrix.arch }})
+    name: Linux DEB (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-22.04
-            distro: ubuntu22.04
             arch: amd64
           - runner: ubuntu-22.04-arm
-            distro: ubuntu22.04
-            arch: arm64
-          - runner: ubuntu-24.04
-            distro: ubuntu24.04
-            arch: amd64
-          - runner: ubuntu-24.04-arm
-            distro: ubuntu24.04
             arch: arm64
 
     steps:
@@ -63,30 +55,105 @@ jobs:
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DLUMINA_VERSION=${{ steps.ver.outputs.version }} \
-            -DLUMINA_DISTRO_TAG=${{ matrix.distro }}
+            -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
           cmake --build build -j$(nproc)
 
       - name: Run unit tests
         run: ctest --test-dir build --output-on-failure
 
-      - name: Package DEB and TGZ
+      - name: Package DEB
         run: |
           desktop-file-validate resources/lumina-todo.desktop
           mkdir -p dist
           cd build
           cpack -G DEB
-          cpack -G TGZ
           cp lumina-todo_*.deb ../dist/
-          cp lumina-todo_*.tar.gz ../dist/
           cd ../dist
           ls -lh
           dpkg-deb --info lumina-todo_*.deb
 
-      - name: Upload Linux artifacts
+      - name: Upload Linux DEB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lumina-todo-${{ matrix.distro }}-${{ matrix.arch }}
+          name: lumina-todo-linux-${{ matrix.arch }}
+          path: dist/*
+
+  build-windows:
+    name: Windows (x64 Setup EXE)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $version = $tag -replace '^v', ''
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          cache: true
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Deploy Qt runtime & build Setup EXE
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $stage = "stage\Lumina-Todo"
+          New-Item -ItemType Directory -Force -Path $stage, "dist" | Out-Null
+          Copy-Item "build\Release\lumina-todo.exe" "$stage\"
+          Copy-Item "LICENSE", "README.md" "$stage\"
+
+          windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$stage\lumina-todo.exe"
+
+          # Ensure SQLite driver DLL is bundled
+          $sqliteDst = "$stage\sqldrivers\qsqlite.dll"
+          if (-not (Test-Path $sqliteDst)) {
+            New-Item -ItemType Directory -Force -Path "$stage\sqldrivers" | Out-Null
+            Copy-Item "$env:QT_ROOT_DIR\plugins\sqldrivers\qsqlite.dll" $sqliteDst
+          }
+
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+
+          & $iscc `
+            "/DAppVersion=$ver" `
+            "/DSourceDir=$((Resolve-Path $stage).Path)" `
+            "/DOutputDir=$((Resolve-Path 'dist').Path)" `
+            "/DOutputBaseFilename=Lumina-Todo_${ver}_windows_x64_setup" `
+            "/DIconFile=$((Resolve-Path 'resources\lumina-todo.ico').Path)" `
+            "/DLicenseFile=$((Resolve-Path 'LICENSE').Path)" `
+            "packaging\windows\installer.iss"
+          Get-ChildItem dist\
+
+      - name: Upload Windows Setup EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumina-todo-windows-x64
           path: dist/*
 
   build-macos:
@@ -158,70 +225,6 @@ jobs:
           name: lumina-todo-macos-arm64
           path: dist/*
 
-  build-windows:
-    name: Windows (x64 Portable ZIP)
-    runs-on: windows-2022
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Resolve version
-        id: ver
-        shell: pwsh
-        run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          $version = $tag -replace '^v', ''
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      - name: Install Qt 6.8
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: "6.8.3"
-          host: "windows"
-          target: "desktop"
-          arch: "win64_msvc2022_64"
-          cache: true
-
-      - name: Configure & Build
-        shell: pwsh
-        run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
-            -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
-          cmake --build build --config Release --parallel
-
-      - name: Run unit tests
-        shell: pwsh
-        run: ctest --test-dir build -C Release --output-on-failure
-
-      - name: Deploy Qt runtime & package ZIP
-        shell: pwsh
-        run: |
-          $stage = "stage/Lumina-Todo"
-          New-Item -ItemType Directory -Force -Path $stage, "dist" | Out-Null
-          Copy-Item "build/Release/lumina-todo.exe" "$stage/"
-          Copy-Item "LICENSE", "README.md" "$stage/"
-
-          windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$stage/lumina-todo.exe"
-
-          # Ensure SQLite driver DLL is bundled
-          $sqliteDst = "$stage/sqldrivers/qsqlite.dll"
-          if (-not (Test-Path $sqliteDst)) {
-            New-Item -ItemType Directory -Force -Path "$stage/sqldrivers" | Out-Null
-            Copy-Item "$env:QT_ROOT_DIR/plugins/sqldrivers/qsqlite.dll" $sqliteDst
-          }
-
-          $zipPath = "dist/Lumina-Todo_${{ steps.ver.outputs.version }}_windows_x64.zip"
-          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
-          Get-ChildItem dist/
-
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: lumina-todo-windows-x64
-          path: dist/*
-
   publish:
     name: Publish GitHub Release
     needs: [build-linux, build-macos, build-windows]
@@ -256,42 +259,23 @@ jobs:
           cat <<EOF > release_notes.md
           ## 拾光待办 · Lumina Todo ${{ steps.ver.outputs.tag }}
 
-          一款美观、轻量、本地优先的跨平台桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt + SQLite），支持 **Ubuntu (x86_64 / ARM64)**、**macOS (Apple Silicon M 系列)** 与 **Windows (x64)**。
+          一款美观、轻量、本地优先的跨平台桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt + SQLite），支持 **Ubuntu (x86_64 / ARM64)**、**Windows (x64)** 与 **macOS (Apple Silicon M 系列)**。
 
           ---
 
-          ### 1. Ubuntu / Debian（`.deb` 安装包）
+          ### 下载与安装
 
-          根据系统版本和 CPU 架构（可运行 \`lsb_release -rs && dpkg --print-architecture\` 查看）选择对应安装包：
+          | 平台 | 架构 | 安装包 | 说明 |
+          | :--- | :--- | :--- | :--- |
+          | **Ubuntu 22.04 / 24.04+** | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_amd64.deb\` | \`sudo apt install ./lumina-todo_${VER}_amd64.deb\` |
+          | **Ubuntu 22.04 / 24.04+** | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_arm64.deb\` | \`sudo apt install ./lumina-todo_${VER}_arm64.deb\` |
+          | **Windows 10 / 11** | x64 | \`Lumina-Todo_${VER}_windows_x64_setup.exe\` | 双击下一步安装（自动创建快捷方式，支持卸载） |
+          | **macOS (M 系列芯片)** | Apple Silicon (\`arm64\`) | \`Lumina-Todo_${VER}_macOS_arm64.dmg\` | 拖入 Applications 即可运行 |
 
-          | 系统 | 架构 | 安装包 |
-          | :--- | :--- | :--- |
-          | Ubuntu 22.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu22.04_amd64.deb\` |
-          | Ubuntu 22.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu22.04_arm64.deb\` |
-          | Ubuntu 24.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu24.04_amd64.deb\` |
-          | Ubuntu 24.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu24.04_arm64.deb\` |
-
-          \`\`\`bash
-          sudo apt update
-          sudo apt install ./lumina-todo_${VER}_ubuntu22.04_amd64.deb
-          \`\`\`
-
-          ---
-
-          ### 2. macOS（Apple Silicon M 系列芯片 `arm64`）
-
-          - 下载 **\`Lumina-Todo_${VER}_macOS_arm64.dmg\`**，双击挂载后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
-          - **首次打开提示「无法验证开发者」时**：由于个人开源项目未购买 Apple 付费签名证书，在终端执行一次以下命令解除隔离属性即可正常运行：
-            \`\`\`bash
-            xattr -cr "/Applications/Lumina Todo.app"
-            \`\`\`
-
-          ---
-
-          ### 3. Windows 10 / 11（64 位绿色便携版）
-
-          - 下载 **\`Lumina-Todo_${VER}_windows_x64.zip\`**，解压后双击文件夹内的 **\`lumina-todo.exe\`** 即可直接运行，无需安装。
-          - 若首次运行弹出 Windows SmartScreen 提示，点击「更多信息」→「仍要运行」即可。
+          #### 平台使用提示
+          - **Ubuntu**：安装后直接在系统应用菜单搜索「拾光待办」或终端运行 \`lumina-todo\`；卸载可执行 \`sudo apt remove lumina-todo\`（个人待办数据保存在 \`~/.local/share/Lumina/LuminaTodo/lumina_todo.db\`，不会被删除）。
+          - **Windows**：如首次运行安装程序弹出 SmartScreen 提醒，点击「更多信息」→「仍要运行」即可。
+          - **macOS**：首次打开若提示「无法验证开发者」（个人开源项目未做 Apple 付费公证），在终端执行一次 \`xattr -cr "/Applications/Lumina Todo.app"\` 即可。
           EOF
 
       - name: Publish GitHub Release

@@ -149,7 +149,7 @@ if(UNIX AND NOT APPLE)
     set(CPACK_PACKAGE_CONTACT "jianbingguozx <jianbingguozx@users.noreply.github.com>")
     set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
     set(CPACK_STRIP_FILES TRUE)
-    set(CPACK_GENERATOR "DEB;TGZ")
+    set(CPACK_GENERATOR "DEB")
 
     set(CPACK_DEBIAN_PACKAGE_NAME "lumina-todo")
     set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${DEB_ARCH}")

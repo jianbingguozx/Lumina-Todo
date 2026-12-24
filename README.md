@@ -84,10 +84,10 @@ A sleek, lightweight, local-first native desktop to-do list, calendar, and Pomod
 
 ### 1. Ubuntu / Debian（x86_64 & ARM64）
 
-根据 Ubuntu 版本和 CPU 架构（运行 `lsb_release -rs && dpkg --print-architecture` 查看）下载对应 `.deb` 安装包：
+兼容 **Ubuntu 22.04 / 24.04+**，按 CPU 架构（运行 `dpkg --print-architecture` 查看）下载对应 `.deb` 安装包：
 
-- **Ubuntu 22.04 LTS**：`lumina-todo_<version>_ubuntu22.04_amd64.deb` / `arm64.deb`
-- **Ubuntu 24.04 LTS**：`lumina-todo_<version>_ubuntu24.04_amd64.deb` / `arm64.deb`
+- **x86_64（Intel / AMD）**：`lumina-todo_<version>_amd64.deb`
+- **ARM64（Jetson / 树莓派 / ARM 主机）**：`lumina-todo_<version>_arm64.deb`
 
 ```bash
 sudo apt update
@@ -96,18 +96,18 @@ sudo apt install ./lumina-todo_*.deb
 
 安装后在应用菜单搜索 **「拾光待办」** 或终端运行 `lumina-todo` 启动。卸载可执行 `sudo apt remove lumina-todo`（不会删除个人待办数据）。
 
-### 2. macOS（Apple Silicon M 系列芯片）
+### 2. Windows 10 / 11（64 位安装程序）
+
+- 下载 **`Lumina-Todo_<version>_windows_x64_setup.exe`**，双击按向导安装即可（自动创建开始菜单与桌面快捷方式，支持控制面板卸载）。
+- 若首次运行弹出 SmartScreen 提醒，点击「更多信息」→「仍要运行」即可。
+
+### 3. macOS（Apple Silicon M 系列芯片）
 
 - 下载 **`Lumina-Todo_<version>_macOS_arm64.dmg`**，双击打开后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
 - 首次打开若 macOS 提示「无法验证开发者」（个人开源项目未做 Apple 付费公证），在终端运行一次以下命令即可：
   ```bash
   xattr -cr "/Applications/Lumina Todo.app"
   ```
-
-### 3. Windows 10 / 11（64 位绿色便携版）
-
-- 下载 **`Lumina-Todo_<version>_windows_x64.zip`**，解压后直接双击 **`lumina-todo.exe`** 即可使用，无需安装。
-- 若首次运行弹出 SmartScreen 提醒，点击「更多信息」→「仍要运行」即可。
 
 ---
 
@@ -157,6 +157,10 @@ Lumina-Todo/
 ├── LICENSE                     # MIT + NO CLAUDE License (MITNC-1.0)
 ├── README.md
 ├── docs/screenshots/           # 应用界面预览截图
+├── packaging/windows/
+│   └── installer.iss           # Windows Inno Setup 单文件安装程序脚本
+├── scripts/
+│   └── package_macos.sh        # macOS 本地一键编译打包 .dmg 脚本
 ├── resources/
 │   ├── Info.plist.in           # macOS .app 应用包配置
 │   ├── lumina-todo.desktop     # Linux 桌面启动器配置

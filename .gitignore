@@ -29,8 +29,13 @@ ui_*.h
 lumina-todo
 test_database
 _CPack_Packages/
+dist/
+dmg_stage/
+stage/
 *.deb
 *.tar.gz
+*.dmg
+*.icns
 *.sha256
 *.o
 *.obj
