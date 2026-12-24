@@ -6,6 +6,11 @@
 
 namespace lumina {
 
+namespace {
+constexpr qreal kPi = 3.14159265358979323846;
+constexpr qreal kHalfPi = 1.57079632679489661923;
+} // namespace
+
 void VectorIcons::paint(QPainter& p, IconKind kind, const QRectF& rect, const QColor& color, qreal strokeWidth) {
     p.save();
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -25,7 +30,7 @@ void VectorIcons::paint(QPainter& p, IconKind kind, const QRectF& rect, const QC
         case IconKind::Sun: {
             p.drawEllipse(QPointF(12, 12), 4.2, 4.2);
             for (int i = 0; i < 8; ++i) {
-                const qreal ang = i * M_PI / 4.0;
+                const qreal ang = i * kPi / 4.0;
                 const QPointF p1(12 + 7.2 * qCos(ang), 12 + 7.2 * qSin(ang));
                 const QPointF p2(12 + 9.4 * qCos(ang), 12 + 9.4 * qSin(ang));
                 p.drawLine(p1, p2);
@@ -79,7 +84,7 @@ void VectorIcons::paint(QPainter& p, IconKind kind, const QRectF& rect, const QC
             QPolygonF poly;
             for (int i = 0; i < 10; ++i) {
                 const qreal r = (i % 2 == 0) ? 9.0 : 4.1;
-                const qreal ang = -M_PI_2 + i * M_PI / 5.0;
+                const qreal ang = -kHalfPi + i * kPi / 5.0;
                 poly << QPointF(12.0 + r * qCos(ang), 12.2 + r * qSin(ang));
             }
             if (kind == IconKind::StarFilled) {

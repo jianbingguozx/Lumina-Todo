@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: amd64
+          - runner: ubuntu-22.04-arm
+            arch: arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt5 and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            dpkg-dev \
+            qtbase5-dev \
+            libqt5sql5-sqlite \
+            desktop-file-utils
+
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build -j$(nproc)
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Validate desktop entry & DEB package
+        run: |
+          desktop-file-validate resources/lumina-todo.desktop
+          cd build
+          cpack -G DEB
+          dpkg-deb --info lumina-todo_*.deb
+          dpkg-deb --contents lumina-todo_*.deb
+
+      - name: Upload amd64 DEB for Ubuntu 24.04 compatibility check
+        if: matrix.arch == 'amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-deb-amd64
+          path: build/lumina-todo_*_amd64.deb
+          retention-days: 1
+
+  verify-ubuntu24-compat:
+    name: Verify DEB Install on Ubuntu 24.04
+    needs: linux
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download Ubuntu 22.04-built DEB
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-deb-amd64
+          path: pkg
+
+      - name: Install DEB & smoke-test binary on Ubuntu 24.04
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./pkg/lumina-todo_*_amd64.deb
+          QT_QPA_PLATFORM=offscreen lumina-todo --help
+
+  windows:
+    name: Windows (x64 Setup EXE)
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2022_64"
+          cache: true
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release --parallel
+
+      - name: Run unit tests
+        shell: pwsh
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Build Windows Setup EXE with Inno Setup
+        shell: pwsh
+        run: |
+          $stage = "stage\Lumina-Todo"
+          New-Item -ItemType Directory -Force -Path $stage, "dist" | Out-Null
+          Copy-Item "build\Release\lumina-todo.exe" "$stage\"
+          Copy-Item "LICENSE", "README.md" "$stage\"
+
+          windeployqt --release --compiler-runtime --no-translations --no-opengl-sw "$stage\lumina-todo.exe"
+          if (-not (Test-Path "$stage\sqldrivers\qsqlite.dll")) {
+            New-Item -ItemType Directory -Force -Path "$stage\sqldrivers" | Out-Null
+            Copy-Item "$env:QT_ROOT_DIR\plugins\sqldrivers\qsqlite.dll" "$stage\sqldrivers\qsqlite.dll"
+          }
+
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc `
+            "/DAppVersion=1.0.0" `
+            "/DSourceDir=$((Resolve-Path $stage).Path)" `
+            "/DOutputDir=$((Resolve-Path 'dist').Path)" `
+            "/DOutputBaseFilename=Lumina-Todo_1.0.0_windows_x64_setup" `
+            "/DIconFile=$((Resolve-Path 'resources\lumina-todo.ico').Path)" `
+            "/DLicenseFile=$((Resolve-Path 'LICENSE').Path)" `
+            "packaging\windows\installer.iss"
+          Get-ChildItem dist\
+
+  macos:
+    name: macOS (Apple Silicon arm64)
+    runs-on: macos-26
+    # Do not fail PRs when GitHub's free macOS ARM64 pool hits transient queue capacity limits
+    continue-on-error: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          host: "mac"
+          target: "desktop"
+          arch: "clang_64"
+          cache: true
+
+      - name: Generate macOS .icns icon
+        run: |
+          mkdir -p lumina.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}.png >/dev/null
+            sz2=$((sz * 2))
+            sips -z $sz2 $sz2 resources/lumina-todo-icon.png --out lumina.iconset/icon_${sz}x${sz}@2x.png >/dev/null
+          done
+          iconutil -c icns lumina.iconset -o resources/lumina-todo.icns
+          rm -rf lumina.iconset
+
+      - name: Configure & Build ARM64 Binary
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64"
+          cmake --build build -j$(sysctl -n hw.ncpu)
+
+      - name: Run unit tests & verify architecture
+        run: |
+          ctest --test-dir build --output-on-failure
+          lipo -info "build/Lumina Todo.app/Contents/MacOS/Lumina Todo"

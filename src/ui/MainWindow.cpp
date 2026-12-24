@@ -13,7 +13,9 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#ifdef Q_OS_LINUX
 #include <QProcess>
+#endif
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QShortcut>
@@ -1196,7 +1198,9 @@ void MainWindow::sendDesktopNotification(const QString& title, const QString& bo
     if (m_trayIcon && m_trayIcon->isVisible()) {
         m_trayIcon->showMessage(title, body, QSystemTrayIcon::Information, 5000);
     }
+#ifdef Q_OS_LINUX
     QProcess::startDetached(QStringLiteral("notify-send"), {QStringLiteral("-a"), QStringLiteral("拾光待办"), title, body});
+#endif
 }
 
 void MainWindow::resizeEvent(QResizeEvent* event) {

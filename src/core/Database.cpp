@@ -705,7 +705,7 @@ QStringList Database::getAllTags() const {
             }
         }
     }
-    QStringList list = tagSet.values();
+    QStringList list(tagSet.begin(), tagSet.end());
     std::sort(list.begin(), list.end());
     return list;
 }

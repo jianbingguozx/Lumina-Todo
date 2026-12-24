@@ -131,9 +131,17 @@ QString Theme::buildStyleSheet(const ThemePalette& p) {
     const QString scrollThumb = p.mode == ThemeMode::Dark ? QStringLiteral("#2F384D") : QStringLiteral("#D1D7E2");
     const QString scrollThumbHover = p.mode == ThemeMode::Dark ? QStringLiteral("#455270") : QStringLiteral("#AEB8C9");
 
+#if defined(Q_OS_MACOS)
+    const QString fontStack = QStringLiteral("\"PingFang SC\", \".AppleSystemUIFont\", \"Helvetica Neue\", sans-serif");
+#elif defined(Q_OS_WIN)
+    const QString fontStack = QStringLiteral("\"Microsoft YaHei UI\", \"Segoe UI\", sans-serif");
+#else
+    const QString fontStack = QStringLiteral("\"Noto Sans CJK SC\", \"DejaVu Sans\", sans-serif");
+#endif
+
     QString qss = QStringLiteral(R"(
         * {
-            font-family: "Noto Sans CJK SC", "DejaVu Sans", sans-serif;
+            font-family: %15;
             outline: none;
         }
         QMainWindow, QDialog {
@@ -308,7 +316,8 @@ QString Theme::buildStyleSheet(const ThemePalette& p) {
         .arg(p.accent.name())              // %11
         .arg(p.textMuted.name())           // %12
         .arg(p.pillBg.name())              // %13
-        .arg(p.pillHoverBg.name());        // %14
+        .arg(p.pillHoverBg.name())         // %14
+        .arg(fontStack);                   // %15
 
     return qss;
 }

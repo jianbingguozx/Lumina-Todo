@@ -273,7 +273,11 @@ void TaskItemWidget::paintEvent(QPaintEvent*) {
 
 void TaskItemWidget::mousePressEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const QPointF pos = event->position();
+#else
         const QPointF pos = event->localPos();
+#endif
         if (checkHitRect().contains(pos)) {
             emit toggleCompletedRequested(m_task.id, !m_task.completed);
             return;
@@ -288,7 +292,11 @@ void TaskItemWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void TaskItemWidget::mouseMoveEvent(QMouseEvent* event) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    const QPointF pos = event->position();
+#else
     const QPointF pos = event->localPos();
+#endif
     const bool hc = checkHitRect().contains(pos);
     const bool hs = starHitRect().contains(pos);
     if (hc != m_hoverCheck || hs != m_hoverStar) {
@@ -299,7 +307,11 @@ void TaskItemWidget::mouseMoveEvent(QMouseEvent* event) {
     QWidget::mouseMoveEvent(event);
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+void TaskItemWidget::enterEvent(QEnterEvent*) {
+#else
 void TaskItemWidget::enterEvent(QEvent*) {
+#endif
     m_hovered = true;
     update();
 }
