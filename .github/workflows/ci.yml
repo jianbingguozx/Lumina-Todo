@@ -62,8 +62,8 @@ jobs:
           dpkg-deb --contents lumina-todo_*.deb
 
   macos:
-    name: macOS (Universal arm64 + x86_64)
-    runs-on: macos-15
+    name: macOS (Apple Silicon arm64)
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
@@ -89,14 +89,14 @@ jobs:
           iconutil -c icns lumina.iconset -o resources/lumina-todo.icns
           rm -rf lumina.iconset
 
-      - name: Configure & Build Universal Binary
+      - name: Configure & Build ARM64 Binary
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+            -DCMAKE_OSX_ARCHITECTURES="arm64"
           cmake --build build -j$(sysctl -n hw.ncpu)
 
-      - name: Run unit tests & verify architectures
+      - name: Run unit tests & verify architecture
         run: |
           ctest --test-dir build --output-on-failure
           lipo -info "build/Lumina Todo.app/Contents/MacOS/Lumina Todo"

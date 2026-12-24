@@ -96,9 +96,9 @@ sudo apt install ./lumina-todo_*.deb
 
 安装后在应用菜单搜索 **「拾光待办」** 或终端运行 `lumina-todo` 启动。卸载可执行 `sudo apt remove lumina-todo`（不会删除个人待办数据）。
 
-### 2. macOS（Apple Silicon M 系列 & Intel 通用版）
+### 2. macOS（Apple Silicon M 系列芯片）
 
-- 下载 **`Lumina-Todo_<version>_macOS_universal.dmg`**，双击打开后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
+- 下载 **`Lumina-Todo_<version>_macOS_arm64.dmg`**，双击打开后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
 - 首次打开若 macOS 提示「无法验证开发者」（个人开源项目未做 Apple 付费公证），在终端运行一次以下命令即可：
   ```bash
   xattr -cr "/Applications/Lumina Todo.app"

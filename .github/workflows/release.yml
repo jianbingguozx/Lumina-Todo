@@ -90,8 +90,8 @@ jobs:
           path: dist/*
 
   build-macos:
-    name: macOS (Universal DMG)
-    runs-on: macos-15
+    name: macOS (Apple Silicon ARM64 DMG)
+    runs-on: macos-26
 
     steps:
       - name: Checkout repository
@@ -125,11 +125,11 @@ jobs:
           iconutil -c icns lumina.iconset -o resources/lumina-todo.icns
           rm -rf lumina.iconset
 
-      - name: Configure & Build Universal Binary
+      - name: Configure & Build ARM64 Binary
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_ARCHITECTURES="arm64" \
             -DLUMINA_VERSION=${{ steps.ver.outputs.version }}
           cmake --build build -j$(sysctl -n hw.ncpu)
 
@@ -148,14 +148,14 @@ jobs:
           ln -s /Applications dmg_stage/Applications
           cp LICENSE dmg_stage/LICENSE.txt
 
-          DMG_NAME="Lumina-Todo_${{ steps.ver.outputs.version }}_macOS_universal.dmg"
+          DMG_NAME="Lumina-Todo_${{ steps.ver.outputs.version }}_macOS_arm64.dmg"
           hdiutil create -volname "Lumina Todo" -srcfolder dmg_stage -ov -format UDZO "dist/${DMG_NAME}"
           ls -lh dist/
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lumina-todo-macos-universal
+          name: lumina-todo-macos-arm64
           path: dist/*
 
   build-windows:
@@ -225,6 +225,8 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: [build-linux, build-macos, build-windows]
+    # Publish even if macOS runner hits transient capacity cancellation; re-running failed jobs will append the DMG
+    if: ${{ always() && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -254,7 +256,7 @@ jobs:
           cat <<EOF > release_notes.md
           ## 拾光待办 · Lumina Todo ${{ steps.ver.outputs.tag }}
 
-          一款美观、轻量、本地优先的跨平台桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt + SQLite），支持 **Ubuntu (x86_64 / ARM64)**、**macOS (Apple Silicon & Intel)** 与 **Windows (x64)**。
+          一款美观、轻量、本地优先的跨平台桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt + SQLite），支持 **Ubuntu (x86_64 / ARM64)**、**macOS (Apple Silicon M 系列)** 与 **Windows (x64)**。
 
           ---
 
@@ -276,9 +278,9 @@ jobs:
 
           ---
 
-          ### 2. macOS（Apple Silicon & Intel 通用版）
+          ### 2. macOS（Apple Silicon M 系列芯片 `arm64`）
 
-          - 下载 **\`Lumina-Todo_${VER}_macOS_universal.dmg\`**，双击挂载后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
+          - 下载 **\`Lumina-Todo_${VER}_macOS_arm64.dmg\`**，双击挂载后将 **Lumina Todo.app** 拖入 **Applications** 文件夹即可。
           - **首次打开提示「无法验证开发者」时**：由于个人开源项目未购买 Apple 付费签名证书，在终端执行一次以下命令解除隔离属性即可正常运行：
             \`\`\`bash
             xattr -cr "/Applications/Lumina Todo.app"
