@@ -178,7 +178,7 @@ jobs:
           version: "6.8.3"
           host: "mac"
           target: "desktop"
-          arch: "macos"
+          arch: "clang_64"
           cache: true
 
       - name: Generate macOS .icns icon

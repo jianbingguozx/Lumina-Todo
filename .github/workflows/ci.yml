@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -147,7 +152,7 @@ jobs:
           version: "6.8.3"
           host: "mac"
           target: "desktop"
-          arch: "macos"
+          arch: "clang_64"
           cache: true
 
       - name: Generate macOS .icns icon
