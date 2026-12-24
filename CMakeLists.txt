@@ -1,11 +1,17 @@
 cmake_minimum_required(VERSION 3.16)
-project(LuminaTodo VERSION 1.0.0 LANGUAGES CXX)
+
+set(LUMINA_VERSION "1.0.0" CACHE STRING "Package version")
+set(LUMINA_DISTRO_TAG "" CACHE STRING "Optional distro suffix for package filename, e.g. ubuntu22.04")
+
+project(LuminaTodo VERSION ${LUMINA_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
+
+include(GNUInstallDirs)
 
 find_package(Qt5 REQUIRED COMPONENTS Core Gui Widgets Sql Test)
 
@@ -70,3 +76,67 @@ target_link_libraries(test_database PRIVATE
     Qt5::Test
 )
 add_test(NAME DatabaseTests COMMAND test_database)
+
+# Install rules (used by `cmake --install` and CPack .deb packaging)
+set(CMAKE_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ OWNER_WRITE OWNER_EXECUTE
+    GROUP_READ GROUP_EXECUTE
+    WORLD_READ WORLD_EXECUTE
+)
+
+install(TARGETS lumina-todo
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(FILES resources/lumina-todo.svg
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+)
+install(FILES resources/lumina-todo.desktop
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+)
+install(FILES LICENSE README.md
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/lumina-todo
+)
+
+# CPack configuration for Ubuntu/Debian (.deb) and portable archives (.tar.gz)
+if(UNIX AND NOT APPLE)
+    find_program(DPKG_CMD dpkg)
+    if(DPKG_CMD)
+        execute_process(
+            COMMAND ${DPKG_CMD} --print-architecture
+            OUTPUT_VARIABLE DEB_ARCH
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+    else()
+        set(DEB_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+
+    set(CPACK_PACKAGE_NAME "lumina-todo")
+    set(CPACK_PACKAGE_VENDOR "Lumina Todo")
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A sleek, lightweight native Linux desktop to-do list, calendar, and Pomodoro planner")
+    set(CPACK_PACKAGE_DESCRIPTION "Lumina Todo (拾光待办) is a native C++17/Qt5 desktop to-do list, interactive calendar, and Pomodoro focus timer backed by local SQLite storage.")
+    set(CPACK_PACKAGE_CONTACT "jianbingguozx <jianbingguozx@users.noreply.github.com>")
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+    set(CPACK_STRIP_FILES TRUE)
+    set(CPACK_GENERATOR "DEB;TGZ")
+
+    set(CPACK_DEBIAN_PACKAGE_NAME "lumina-todo")
+    set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${DEB_ARCH}")
+    set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/jianbingguozx/Lumina-Todo")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    # Qt SQLite driver is loaded dynamically as a plugin at runtime
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt5sql5-sqlite")
+    set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "fonts-noto-cjk, libnotify-bin")
+
+    if(LUMINA_DISTRO_TAG)
+        set(CPACK_DEBIAN_FILE_NAME "lumina-todo_${PROJECT_VERSION}_${LUMINA_DISTRO_TAG}_${DEB_ARCH}.deb")
+        set(CPACK_PACKAGE_FILE_NAME "lumina-todo_${PROJECT_VERSION}_${LUMINA_DISTRO_TAG}_${DEB_ARCH}")
+    else()
+        set(CPACK_DEBIAN_FILE_NAME "lumina-todo_${PROJECT_VERSION}_${DEB_ARCH}.deb")
+        set(CPACK_PACKAGE_FILE_NAME "lumina-todo_${PROJECT_VERSION}_${DEB_ARCH}")
+    endif()
+
+    include(CPack)
+endif()

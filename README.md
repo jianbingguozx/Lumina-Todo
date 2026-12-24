@@ -75,29 +75,56 @@ A sleek, lightweight, local-first native Linux desktop to-do list, calendar, and
 
 ---
 
-## 从源码编译 / Build from Source
+## 安装方式 / Installation
 
-### 1. 安装编译依赖（Ubuntu / Debian）
+### 方式一：下载 `.deb` 安装包（推荐 · Ubuntu x86_64 & ARM64）
+
+前往 [Releases](https://github.com/jianbingguozx/Lumina-Todo/releases) 页面，根据你的 Ubuntu 版本和 CPU 架构（可运行 `lsb_release -rs && dpkg --print-architecture` 查看）下载对应的 `.deb` 安装包：
+
+- **Ubuntu 22.04 LTS**：`lumina-todo_<version>_ubuntu22.04_amd64.deb`（x86_64） / `arm64.deb`（ARM64）
+- **Ubuntu 24.04 LTS**：`lumina-todo_<version>_ubuntu24.04_amd64.deb`（x86_64） / `arm64.deb`（ARM64）
+
+执行一键安装（自动安装 Qt5 / SQLite 依赖并注册桌面应用图标）：
 
 ```bash
 sudo apt update
-sudo apt install build-essential cmake qtbase5-dev libqt5sql5-sqlite
+sudo apt install ./lumina-todo_*.deb
 ```
 
-### 2. 编译与运行
+安装后即可在系统应用启动器中搜索 **「拾光待办」** 或在终端输入 `lumina-todo` 启动。如需卸载：
+
+```bash
+sudo apt remove lumina-todo
+```
+
+---
+
+### 方式二：从源码编译与本地打包（Ubuntu / Debian）
+
+#### 1. 安装编译依赖
+
+```bash
+sudo apt update
+sudo apt install build-essential cmake dpkg-dev qtbase5-dev libqt5sql5-sqlite
+```
+
+#### 2. 编译、测试与运行
 
 ```bash
 git clone https://github.com/jianbingguozx/Lumina-Todo.git
 cd Lumina-Todo
 
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build build -j$(nproc)
 
 # 运行核心数据库单元测试
 ctest --test-dir build --output-on-failure
 
-# 启动拾光待办
+# 直接启动拾光待办
 ./build/lumina-todo
+
+# （可选）在本地打包为 .deb 安装包
+cd build && cpack -G DEB
 ```
 
 ---
@@ -119,11 +146,15 @@ ctest --test-dir build --output-on-failure
 
 ```text
 Lumina-Todo/
-├── CMakeLists.txt
+├── .github/workflows/
+│   ├── ci.yml                  # Ubuntu 22.04/24.04 × x86_64/ARM64 自动构建测试
+│   └── release.yml             # 推送 v* Tag 自动打包双架构 .deb 并发布 Release
+├── CMakeLists.txt              # 构建、安装与 CPack .deb 打包配置
 ├── LICENSE                     # MIT + NO CLAUDE License (MITNC-1.0)
 ├── README.md
 ├── docs/screenshots/           # 应用界面预览截图
 ├── resources/
+│   ├── lumina-todo.desktop     # Linux 桌面启动器配置
 │   └── lumina-todo.svg         # 应用矢量图标
 └── src/
     ├── main.cpp                # 程序入口、字体与命令行参数

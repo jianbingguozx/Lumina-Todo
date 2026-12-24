@@ -1,0 +1,158 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Package (${{ matrix.distro }} / ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            distro: ubuntu22.04
+            arch: amd64
+          - runner: ubuntu-22.04-arm
+            distro: ubuntu22.04
+            arch: arm64
+          - runner: ubuntu-24.04
+            distro: ubuntu24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            distro: ubuntu24.04
+            arch: arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            dpkg-dev \
+            qtbase5-dev \
+            libqt5sql5-sqlite \
+            desktop-file-utils
+
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DLUMINA_VERSION=${{ steps.ver.outputs.version }} \
+            -DLUMINA_DISTRO_TAG=${{ matrix.distro }}
+          cmake --build build -j$(nproc)
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package DEB and TGZ
+        run: |
+          desktop-file-validate resources/lumina-todo.desktop
+          mkdir -p dist
+          cd build
+          cpack -G DEB
+          cpack -G TGZ
+          cp lumina-todo_*.deb ../dist/
+          cp lumina-todo_*.tar.gz ../dist/
+          cd ../dist
+          ls -lh
+          dpkg-deb --info lumina-todo_*.deb
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumina-todo-${{ matrix.distro }}-${{ matrix.arch }}
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Resolve release tag
+        id: ver
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-assets
+        run: |
+          sha256sum lumina-todo_* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create Release notes
+        run: |
+          VER="${{ steps.ver.outputs.version }}"
+          cat <<EOF > release_notes.md
+          ## 拾光待办 · Lumina Todo ${{ steps.ver.outputs.tag }}
+
+          一款美观、轻量、本地优先的 Linux 桌面待办事项、交互式月历与专注番茄钟软件（C++17 + Qt5 + SQLite）。
+
+          ### 下载与安装（Ubuntu x86_64 & ARM64）
+
+          请根据你的系统版本与 CPU 架构（可用 \`lsb_release -rs && dpkg --print-architecture\` 查看）下载对应的 \`.deb\` 安装包：
+
+          | 系统 | 架构 | 推荐安装包 |
+          | :--- | :--- | :--- |
+          | Ubuntu 22.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu22.04_amd64.deb\` |
+          | Ubuntu 22.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu22.04_arm64.deb\` |
+          | Ubuntu 24.04 LTS | x86_64 (\`amd64\`) | \`lumina-todo_${VER}_ubuntu24.04_amd64.deb\` |
+          | Ubuntu 24.04 LTS | ARM64 (\`arm64\`) | \`lumina-todo_${VER}_ubuntu24.04_arm64.deb\` |
+
+          **一键安装命令**（自动补齐 Qt5 / SQLite 依赖并注册桌面应用菜单入口）：
+          \`\`\`bash
+          sudo apt update
+          sudo apt install ./lumina-todo_${VER}_ubuntu22.04_amd64.deb
+          \`\`\`
+          *(ARM64 或 Ubuntu 24.04 用户请替换为对应文件名；安装完成后直接在系统应用菜单搜索「拾光待办」或在终端输入 \`lumina-todo\` 启动。)*
+
+          ### 卸载方法
+          \`\`\`bash
+          sudo apt remove lumina-todo
+          \`\`\`
+          *(卸载程序不会删除位于 \`~/.local/share/Lumina/LuminaTodo/lumina_todo.db\` 的个人待办数据。)*
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "Lumina Todo ${{ steps.ver.outputs.tag }}"
+          body_path: release_notes.md
+          files: release-assets/*
+          generate_release_notes: true

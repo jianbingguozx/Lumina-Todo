@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build & Test (${{ matrix.distro }} / ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            distro: ubuntu22.04
+            arch: amd64
+          - runner: ubuntu-22.04-arm
+            distro: ubuntu22.04
+            arch: arm64
+          - runner: ubuntu-24.04
+            distro: ubuntu24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            distro: ubuntu24.04
+            arch: arm64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt5 and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            dpkg-dev \
+            qtbase5-dev \
+            libqt5sql5-sqlite \
+            desktop-file-utils
+
+      - name: Configure & Build
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DLUMINA_DISTRO_TAG=${{ matrix.distro }}
+          cmake --build build -j$(nproc)
+
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Validate desktop entry & DEB package
+        run: |
+          desktop-file-validate resources/lumina-todo.desktop
+          cd build
+          cpack -G DEB
+          dpkg-deb --info lumina-todo_*.deb
+          dpkg-deb --contents lumina-todo_*.deb

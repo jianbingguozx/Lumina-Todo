@@ -28,6 +28,10 @@ ui_*.h
 # Compiled binaries, object files & libraries
 lumina-todo
 test_database
+_CPack_Packages/
+*.deb
+*.tar.gz
+*.sha256
 *.o
 *.obj
 *.lo

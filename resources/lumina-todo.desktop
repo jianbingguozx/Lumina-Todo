@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=拾光待办
+Name[en]=Lumina Todo
+GenericName=To-Do List & Focus Planner
+Comment=美观、轻量、本地优先的 Linux 桌面待办事项与专注番茄钟软件
+Comment[en]=A sleek, lightweight native Linux desktop to-do list, calendar, and Pomodoro focus planner
+Exec=lumina-todo
+Icon=lumina-todo
+Terminal=false
+Categories=Office;
+StartupNotify=true
+Keywords=todo;task;planner;pomodoro;calendar;待办;清单;日程;番茄钟;
